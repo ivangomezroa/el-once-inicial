@@ -1021,7 +1021,7 @@ function rCampo(){
     const act=g.clave===claveAct;
     const nj=g.items.reduce((t,x)=>t+Object.keys(x.asign).length,0);
     const nv=g.items.length;
-    return`<button onclick="cgSelEq('${g.items[0].id}')" title="${escHtml(g.nombre)}${nv>1?' · '+nv+' variantes':''}" style="flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px 7px 0 0;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap;
+    return`<button onclick="cgSelEq('${g.items[0].id}')" data-cgt="eq" data-cgid="${g.items[0].id}" title="${escHtml(g.nombre)}${nv>1?' · '+nv+' variantes':''} · arrastra para cambiar el orden" style="flex:0 0 auto;touch-action:none;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:7px 7px 0 0;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap;
       border:1px solid ${act?'var(--border2)':'transparent'};border-bottom:none;
       background:${act?'var(--card)':'rgba(255,255,255,.04)'};color:${act?'var(--gold)':'var(--muted)'}">
       ${escudoHTML(g.escudo,16)}
@@ -1033,7 +1033,7 @@ function rCampo(){
   const vars=(gA?gA.items:[]).map(x=>{
     const act=x.id===cgAct, n=Object.keys(x.asign).length;
     const f=FASES[x.fase];
-    return`<button onclick="cgSel('${x.id}')" title="${escHtml(cgEtiq(x))} · ${escHtml(x.sistema||'')}" style="flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:0 0 7px 7px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;
+    return`<button onclick="cgSel('${x.id}')" data-cgt="var" data-cgid="${x.id}" title="${escHtml(cgEtiq(x))} · ${escHtml(x.sistema||'')} · arrastra para cambiar el orden" style="flex:0 0 auto;touch-action:none;display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:0 0 7px 7px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;
       border:1px solid ${act?'var(--border2)':'transparent'};border-top:none;
       background:${act?'var(--card)':'transparent'};color:${act?'var(--text)':'var(--muted)'}">
       ${f?`<span style="font-size:8px;font-weight:800;padding:1px 5px;border-radius:7px;background:${f.bg};border:1px solid ${f.brd};color:#fff">${f.ab}</span>`:''}
@@ -1527,6 +1527,108 @@ window.cgVar = () => {
            copiaDe:c.id, copiar:true};
   cgPintaHoja();
 };
+
+// ── CAMBIAR DE SITIO LAS PESTAÑAS ────────────────────────────────
+//   Las pestañas salen en el orden en que están guardados los
+//   campogramas, asi que moverlas es reordenar la lista. Se arrastra con
+//   el raton o con el dedo (pointer events): con el arrastrar y soltar
+//   del navegador no se podria en tableta.
+function cgOrden(){
+  return cgGrupos().map(g=>({clave:g.clave, ids:g.items.map(x=>String(x.id))}));
+}
+function cgPonOrden(orden){
+  const porId=new Map(CGS.map(c=>[String(c.id),c])), out=[];
+  orden.forEach(g=>g.ids.forEach(id=>{
+    const c=porId.get(id); if(c){ out.push(c); porId.delete(id); }
+  }));
+  porId.forEach(c=>out.push(c));          // que no se quede ninguno por el camino
+  CGS=out;
+  cgGuardar(); cgSync(); render();
+}
+function cgMueve(tipo, id, destino, despues){
+  id=String(id); destino=String(destino);
+  if(!destino || id===destino) return;
+  const orden=cgOrden();
+  if(tipo==='eq'){
+    const i=orden.findIndex(g=>g.ids.indexOf(id)>=0);
+    let j=orden.findIndex(g=>g.ids.indexOf(destino)>=0);
+    if(i<0||j<0||i===j) return;
+    const g=orden.splice(i,1)[0];
+    if(i<j) j--;
+    orden.splice(j+(despues?1:0),0,g);
+  }else{
+    const g=orden.find(x=>x.ids.indexOf(id)>=0);
+    if(!g) return;
+    const i=g.ids.indexOf(id);
+    let j=g.ids.indexOf(destino);
+    if(j<0||i===j) return;
+    g.ids.splice(i,1);
+    if(i<j) j--;
+    g.ids.splice(j+(despues?1:0),0,id);
+  }
+  cgPonOrden(orden);
+}
+// La raya dorada que enseña donde va a caer la pestaña.
+function cgQuitaRaya(){ const m=document.getElementById('cg-raya'); if(m) m.remove(); }
+function cgPonRaya(el, despues){
+  cgQuitaRaya();
+  if(!el) return;
+  const r=el.getBoundingClientRect(), m=document.createElement('div');
+  m.id='cg-raya';
+  m.style.cssText='position:fixed;width:3px;border-radius:2px;background:var(--gold);'+
+    'pointer-events:none;z-index:9500;box-shadow:0 0 6px rgba(200,168,75,.8);'+
+    'left:'+((despues?r.right:r.left)-1)+'px;top:'+r.top+'px;height:'+r.height+'px;';
+  document.body.appendChild(m);
+}
+let cgArr=null, cgTragaClic=false;
+function cgInstalaArrastre(){
+  if(window.__cgArrastre) return;
+  window.__cgArrastre=true;
+  const cierra=function(){
+    if(!cgArr) return;
+    const a=cgArr; cgArr=null;
+    cgQuitaRaya();
+    document.body.style.cursor=''; document.body.style.userSelect='';
+    if(a.el) a.el.style.opacity='';
+    if(!a.mov) return;
+    // Despues de arrastrar no se debe abrir la pestaña: se traga el clic.
+    cgTragaClic=true; setTimeout(function(){ cgTragaClic=false; }, 80);
+    cgMueve(a.tipo, a.id, a.destino, a.despues);
+  };
+  document.addEventListener('pointerdown', function(e){
+    const t=e.target && e.target.closest && e.target.closest('[data-cgt]');
+    if(!t) return;
+    cgArr={el:t, tipo:t.getAttribute('data-cgt'), id:t.getAttribute('data-cgid'),
+           x:e.clientX, y:e.clientY, mov:false, destino:null, despues:false};
+  }, true);
+  document.addEventListener('pointermove', function(e){
+    if(!cgArr) return;
+    if(!cgArr.mov){
+      if(Math.abs(e.clientX-cgArr.x)<7 && Math.abs(e.clientY-cgArr.y)<7) return;
+      cgArr.mov=true;
+      cgArr.el.style.opacity='.45';
+      document.body.style.cursor='grabbing';
+      document.body.style.userSelect='none';
+    }
+    let mejor=null, dist=1e9, despues=false;
+    [].slice.call(document.querySelectorAll('[data-cgt="'+cgArr.tipo+'"]')).forEach(function(h){
+      const r=h.getBoundingClientRect(), c=(r.left+r.right)/2, d=Math.abs(e.clientX-c);
+      if(d<dist){ dist=d; mejor=h; despues=e.clientX>c; }
+    });
+    cgArr.destino=mejor?mejor.getAttribute('data-cgid'):null;
+    cgArr.despues=despues;
+    cgPonRaya(mejor,despues);
+  }, true);
+  document.addEventListener('pointerup', cierra, true);
+  document.addEventListener('pointercancel', cierra, true);
+  document.addEventListener('click', function(e){
+    if(!cgTragaClic) return;
+    const t=e.target && e.target.closest && e.target.closest('[data-cgt]');
+    if(t){ e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+cgInstalaArrastre();
+
 // ── LA HOJA DE CREAR / EDITAR UN CAMPOGRAMA ──────────────────────
 //   Vive fuera de render(): si se repintara toda la pantalla con cada
 //   tecla, el cursor se saldría del campo de texto a media palabra.
