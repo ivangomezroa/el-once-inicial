@@ -592,14 +592,18 @@ var PZ_LISTAS = {
 var PZ_SUELTAS = ['pz_mdj','pz_tipos','pz_players','pz_plantilla_nombre','oi_ooii','oi_fichas',
                   'oi_partidos','oi_team_crest','oi_ct',
                   // Planificacion semanal: se quedaba solo en el navegador.
-                  'oi_weekly_v2','oi_week_types_v1','oi_plan_tipos','pz_colores'];
+                  'oi_weekly_v2','oi_week_types_v1','oi_plan_tipos','pz_colores',
+                  // El tono del campo es una preferencia, pero se perdia al
+                  // cambiar de ordenador.
+                  'pz_tono_campo'];
 // La planificacion guarda ademas una clave por semana (el nombre y las franjas
 // horarias), asi que no se pueden nombrar una a una: van por el principio.
 var PZ_PREFIJOS = ['oi_wkname_','oi_franjas_'];
 var PZ_CLAVES  = {'pz_tasks_v3':1,'pz_sessions':1,'pz_mdj':1,'pz_tipos':1,
                   'pz_players':1,'pz_plantilla_nombre':1,'oi_ooii':1,'oi_fichas':1,
                   'oi_partidos':1,'oi_team_crest':1,'oi_ct':1,
-                  'oi_weekly_v2':1,'oi_week_types_v1':1,'oi_plan_tipos':1,'pz_colores':1};
+                  'oi_weekly_v2':1,'oi_week_types_v1':1,'oi_plan_tipos':1,'pz_colores':1,
+                  'pz_tono_campo':1};
 
 function pzEsPrefijo(k){
   for(var i=0;i<PZ_PREFIJOS.length;i++){ if(String(k||'').indexOf(PZ_PREFIJOS[i])===0) return true; }
@@ -662,7 +666,7 @@ function pzLapidas(){
 // la plantilla, el nombre de cada semana). Si se intenta leerlas como JSON
 // revienta y se quedan sin subir: por eso viajan envueltas en {v:'...'}.
 // (El nombre de la plantilla llevaba sin subirse por esto.)
-var PZ_TEXTO = {'oi_team_crest':1, 'pz_plantilla_nombre':1};
+var PZ_TEXTO = {'oi_team_crest':1, 'pz_plantilla_nombre':1, 'pz_tono_campo':1};
 function pzEsTexto(k){ return !!PZ_TEXTO[k] || String(k||'').indexOf('oi_wkname_')===0; }
 
 function pzLeeSuelta(k){
