@@ -282,11 +282,29 @@
           aviso('Esta página no parece una ficha de partido con alineaciones', true); return;
         }
         P.origen = dir;
-        var dato = encodeURIComponent(JSON.stringify(P));
-        window.open(APP + '/datos.html#acta=' + dato, '_blank');
-        aviso('Acta de la jornada ' + (P.jornada||'?') + ' enviada a El Once Inicial');
+        var destino = APP + '/datos.html#acta=' + encodeURIComponent(JSON.stringify(P));
+        var v = null;
+        try{ v = window.open(destino, '_blank'); }catch(e){}
+        if(v) aviso('Acta de la jornada ' + (P.jornada||'?') + ' enviada a El Once Inicial');
+        else  enlaceAMano(destino, P);   // el navegador ha frenado la ventana nueva
       })
       .catch(function(e){ aviso('No he podido leer el acta: ' + e.message, true); });
+  }
+
+  // Si el navegador no deja abrir la ventana, se deja el enlace a mano
+  function enlaceAMano(destino, P){
+    var v = document.getElementById('oi-acta-aviso');
+    if(!v){ aviso('…'); v = document.getElementById('oi-acta-aviso'); }
+    v.textContent = '';
+    var t = document.createElement('div');
+    t.textContent = 'Acta de la jornada ' + (P.jornada||'?') + ' lista. El navegador no ha dejado '
+                  + 'abrir la app solo, así que:';
+    var a = document.createElement('a');
+    a.href = destino; a.target = '_blank';
+    a.textContent = '→ Abrir El Once Inicial con esta acta';
+    a.style.cssText = 'display:inline-block;margin-top:8px;background:#C8A84B;color:#0d1530;'
+                    + 'font-weight:700;padding:6px 12px;border-radius:6px;text-decoration:none;';
+    v.appendChild(t); v.appendChild(a);
   }
 
   window.OIActaFutgal = { lee: leeActaFutgal, cierra: cierra };
