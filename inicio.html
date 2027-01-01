@@ -1324,8 +1324,35 @@ setInterval(()=>{
 },1600);
 
 // ── NAVIGATION ──
+// ── LO QUE CADA UNO PUEDE ABRIR ──────────────────────────────────
+// Esconder el objeto del escritorio es solo cortesía: quien no tenga el
+// área no vería nada aunque entrara, porque las reglas de la base no le
+// devuelven ni una fila. Pero es feo pulsar y encontrarse una pantalla
+// vacía, así que lo que no toca no se enseña.
+const PERM_DE = {'bind-hs':'captacion', 'mon-hs':'analisis'};
+function aplicaPermisos(){
+  const S = window.OISesion;
+  if(!S || !S.puede) return;
+  Object.keys(PERM_DE).forEach(function(id){
+    const el = document.getElementById(id);
+    if(!el) return;
+    const si = S.puede(PERM_DE[id]);
+    el.style.display = si ? '' : 'none';
+  });
+}
+window.addEventListener('oi-permisos', aplicaPermisos);
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aplicaPermisos);
+else aplicaPermisos();
+// Y por si la respuesta de la nube llega con la pantalla ya pintada.
+setTimeout(aplicaPermisos, 1500);
+
 function go(d){
   const ov=document.getElementById('ov');
+  const areaDe = {'captacion':'captacion', 'analisis':'analisis'};
+  if(areaDe[d] && window.OISesion && window.OISesion.puede && !window.OISesion.puede(areaDe[d])){
+    alert('No tienes acceso a esa parte. Habla con el responsable del equipo.');
+    return;
+  }
   // Módulos activos
   const activos={
     'pizarra':     'pizarra.html',
