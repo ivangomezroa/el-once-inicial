@@ -1,7 +1,18 @@
 /* acta-futgal.js — El Once Inicial
-   Lee la ficha de partido de futgal.es que el entrenador tiene abierta y
-   la manda a la app. Lo carga el marcador del navegador, asi que el
-   marcador nunca hay que volver a instalarlo: se cambia este archivo.  */
+   Lee la ficha de partido que el entrenador tiene abierta en la web de su
+   federacion y la manda a la app. Lo carga el marcador del navegador, asi
+   que el marcador nunca hay que volver a instalarlo: se cambia este
+   archivo y ya esta.
+
+   Federaciones que entiende:
+   - futgal.es (Galicia) y cualquier otra con el mismo programa, el PNFG:
+     la ficha viene entera en el HTML, asi que se vuelve a pedir la pagina
+     para leerla sin traducir y con sus acentos.
+   - ffcv.es (Comunidad Valenciana): la ficha se pinta en el navegador por
+     pestañas (Alineaciones, Cronologia), asi que se leen de la pagina ya
+     montada, pulsando las mismas pestañas que pulsaria una persona. Su
+     robots.txt deja leer la ficha y prohibe /competiciones/api/, que es
+     justo lo que aqui no se toca.                                      */
 (function(){
   'use strict';
   var APP = 'https://app.elonceinicial.com';
@@ -22,12 +33,12 @@
 
   var lim = function(s){ return String(s==null?'':s).replace(/\s+/g,' ').trim(); };
   var T   = function(e){ return lim(e && e.textContent); };
-  var clase = function(e){ return (e && typeof e.className==='string') ? e.className : ((e&&e.getAttribute&&e.getAttribute('class'))||''); };
+  var clase0 = function(e){ return (e && typeof e.className==='string') ? e.className : ((e&&e.getAttribute&&e.getAttribute('class'))||''); };
   var sinT = function(s){ return lim(s).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); };
 
-  // (12') y tambien (90'+3)
+  // (12'), (90'+3) y tambien 12' a secas, que es como lo pone la FFCV
   function minutoDe(s){
-    var m = String(s||'').match(/\((\d+)'(?:\s*\+\s*(\d+))?\)/);
+    var m = String(s||'').match(/\(?(\d+)'(?:\s*\+\s*(\d+))?\)?/);
     if(!m) return null;
     return { min:+m[1], anadido: m[2]?+m[2]:0, texto:m[0].replace(/[()]/g,'') };
   }
@@ -41,6 +52,38 @@
     if(/rgb\(21,114,228\)|#1572e4/.test(c)) return 'penalti';
     if(/^red$|#f00|#ff0000|rgb\(255,0,0\)/.test(c)) return 'propia';
     return 'gol';
+  }
+
+  // "M. CERVERA" y "CERVERA MURILLO, MARIO" son el mismo: comparten apellido
+  function mismoJugador(a, b){
+    var A = sinT(a), B = sinT(b);
+    if(!A || !B) return false;
+    if(A === B) return true;
+    var pa = A.replace(/[^A-ZÑ ]/g,' ').split(/\s+/).filter(function(w){ return w.length>=3; });
+    var pb = B.replace(/[^A-ZÑ ]/g,' ').split(/\s+/).filter(function(w){ return w.length>=3; });
+    if(!pa.length || !pb.length) return false;
+    return pa.some(function(w){ return pb.indexOf(w) >= 0; });
+  }
+
+  // Esperar a que la pagina pinte algo (la FFCV monta cada pestaña al vuelo)
+  function esperaA(mira, ms){
+    return new Promise(function(res){
+      var t0 = Date.now();
+      (function vuelta(){
+        var v = null;
+        try{ v = mira(); }catch(e){}
+        if(v) return res(v);
+        if(Date.now() - t0 > (ms||7000)) return res(null);
+        setTimeout(vuelta, 150);
+      })();
+    });
+  }
+  function pulsaTexto(texto, donde){
+    var re = new RegExp('^' + texto + '$', 'i');
+    var b = Array.prototype.filter.call((donde||document).querySelectorAll('a,button,li,span,div'),
+      function(x){ return x.children.length <= 1 && re.test(lim(x.textContent)); })[0];
+    if(b) b.click();
+    return !!b;
   }
 
   function equipoVacio(nombre){
@@ -191,21 +234,29 @@
     var FIN = 90;
     var lados = ['local','visitante'];
 
-    // de que equipo es cada gol, por el nombre del que lo mete
+    // De que equipo es cada gol. La FFCV ya lo dice (el lado de la
+    // cronologia); en el PNFG hay que buscar al goleador en las dos listas.
     P.goles.forEach(function(g){
-      var de = '';
-      lados.forEach(function(l){
-        var eq = P[l];
-        var esta = eq.titulares.concat(eq.suplentes).some(function(j){ return sinT(j.nombre)===sinT(g.jugador); });
-        if(esta) de = l;
-      });
-      g.equipo = de;
+      if(!g.equipo){
+        var de = '';
+        lados.forEach(function(l){
+          var eq = P[l];
+          var esta = eq.titulares.concat(eq.suplentes).some(function(j){ return mismoJugador(j.nombre, g.jugador); });
+          if(esta) de = l;
+        });
+        g.equipo = de;
+      }
       // la propia puerta suma para el contrario
-      g.para = (g.tipo==='propia') ? (de==='local'?'visitante':(de==='visitante'?'local':'')) : de;
+      if(!g.para){
+        g.para = (g.tipo==='propia')
+          ? (g.equipo==='local'?'visitante':(g.equipo==='visitante'?'local':''))
+          : g.equipo;
+      }
     });
     var gl = P.goles.filter(function(g){ return g.para==='local'; }).length;
     var gv = P.goles.filter(function(g){ return g.para==='visitante'; }).length;
-    if(P.goles.length && P.goles.every(function(g){ return g.para; })){
+    // Sin goles el partido acabo 0-0: antes se quedaba en "null - null".
+    if(P.local.goles == null && P.goles.every(function(g){ return g.para; })){
       P.local.goles = gl; P.visitante.goles = gv;
     }
 
@@ -223,6 +274,9 @@
       function busca(dorsal, nombre){
         if(dorsal && fichas[dorsal]) return fichas[dorsal];
         for(var k in fichas){ if(sinT(fichas[k].nombre)===sinT(nombre)) return fichas[k]; }
+        // la cronologia de la FFCV abrevia ("M. Cervera"), asi que se mira
+        // si comparten apellido
+        for(var k2 in fichas){ if(mismoJugador(fichas[k2].nombre, nombre)) return fichas[k2]; }
         return null;
       }
       eq.cambios.forEach(function(c){
@@ -262,14 +316,150 @@
     return P;
   }
 
-  // ── De la pagina a la app ────────────────────────────────────
-  function arranca(){
-    if(!/futgal\.es/i.test(location.hostname)){
-      aviso('Esto se usa estando en la ficha de un partido de futgal.es', true); return;
+
+  // ══ FEDERACIÓN DE LA COMUNIDAD VALENCIANA (ffcv.es) ═══════════
+  // Aqui la ficha no viene en el HTML: la monta el navegador por
+  // pestañas. Asi que se pulsan las mismas pestañas que pulsaria una
+  // persona y se lee lo que queda en pantalla. Nada de su api, que su
+  // robots.txt la deja fuera.
+  var MESES = ['enero','febrero','marzo','abril','mayo','junio','julio',
+               'agosto','septiembre','octubre','noviembre','diciembre'];
+  function fechaFfcv(txt){
+    var m = lim(txt).toLowerCase().match(/(\d{1,2})\s+de\s+([a-zá-ú]+)\s+de\s+(\d{4})/);
+    if(!m) return '';
+    var i = MESES.indexOf(m[2]);
+    if(i < 0) return '';
+    return ('0'+m[1]).slice(-2) + '-' + ('0'+(i+1)).slice(-2) + '-' + m[3];
+  }
+  function trozo(id){
+    var e = document.getElementById(id);
+    return e ? lim(e.textContent) : '';
+  }
+
+  function chipFfcv(e){
+    if(!e) return { dorsal:'', nombre:'' };
+    var d = e.querySelector('.tl-dorsal'), n = e.querySelector('.tl-player');
+    return { dorsal: d ? lim(d.textContent).replace(/\D/g,'') : '',
+             nombre: n ? lim(n.textContent) : '' };
+  }
+
+  function leeBloqueFfcv(eq){
+    var secs = Array.prototype.slice.call(document.querySelectorAll('.alineacion-seccion'));
+    secs.forEach(function(s){
+      var tit = sinT(lim((s.querySelector('.alineacion-sub')||{}).textContent || ''));
+      Array.prototype.forEach.call(s.querySelectorAll('.alineacion-item'), function(it){
+        var nom = lim((it.querySelector('.alineacion-nombre')||{}).textContent || '');
+        var pos = lim((it.querySelector('.alineacion-pos')||{}).textContent || '');
+        var dor = lim((it.querySelector('.alineacion-dorsal')||{}).textContent || '').replace(/\D/g,'');
+        if(!nom) return;
+        if(tit.indexOf('TITULAR') === 0)      eq.titulares.push({ dorsal:dor, nombre:nom, puesto:pos });
+        else if(tit.indexOf('SUPLENTE') === 0) eq.suplentes.push({ dorsal:dor, nombre:nom, puesto:pos });
+        else eq.ct[pos || ('Tecnico ' + (Object.keys(eq.ct).length + 1))] = nom;
+      });
+    });
+  }
+
+  function leeCronologiaFfcv(P){
+    Array.prototype.forEach.call(document.querySelectorAll('.timeline-item'), function(f){
+      var clase = clase0(f);
+      var lado = /\bright\b/.test(clase) ? 'visitante' : 'local';
+      var eq = P[lado];
+      var mm = minutoDe(lim((f.querySelector('.tl-min')||{}).textContent || ''));
+      var min = mm ? mm.min : null, anad = mm ? mm.anadido : 0;
+
+      var dentro = f.querySelector('.sub-chip.in');
+      if(dentro){
+        eq.cambios.push({ entra: chipFfcv(dentro),
+                          sale:  chipFfcv(f.querySelector('.sub-chip.out')),
+                          minuto: min, anadido: anad });
+        return;
+      }
+      var ico = f.querySelector('.tl-ico');
+      var ci  = ico ? clase0(ico) : '';
+      var nom = lim((f.querySelector('.tl-player')||{}).textContent || '');
+      if(!nom) return;
+      if(/tl-gol/.test(ci)){
+        var tag  = lim((f.querySelector('.tl-tag')||{}).textContent || '').toLowerCase();
+        var tipo = /pp|propia/.test(tag) ? 'propia' : (/\(p\)|penal/.test(tag) ? 'penalti' : 'gol');
+        P.goles.push({ jugador:nom, minuto:min, anadido:anad, minutoTexto: mm?mm.texto:'',
+                       tipo:tipo, marcador:'', equipo:lado,
+                       para: tipo==='propia' ? (lado==='local'?'visitante':'local') : lado });
+      } else if(/tl-card|tarjeta/.test(ci)){
+        eq.tarjetas.push({ dorsal:'', nombre:nom, minuto:min, anadido:anad,
+                           tipo: /red|roja/.test(ci) ? 'roja' : 'amarilla' });
+      }
+    });
+  }
+
+  function leeActaFfcv(){
+    var P = { fuente:'ffcv', competicion:'', grupo:'', jornada:'', fecha:'', hora:'',
+              temporada:'', estadio:'', ciudad:'', arbitros:[], nuestro:'',
+              local:equipoVacio(''), visitante:equipoVacio(''), goles:[] };
+    var vuelvoA = location.hash;
+
+    // ── Cabecera ──
+    var tit = document.querySelector('h1,h2');
+    var mCmp = lim(tit ? tit.textContent : '').match(/^(.*?)\s*-\s*GRUP[O]?\s*-\s*(.*)$/i);
+    if(mCmp){ P.competicion = lim(mCmp[1]); P.grupo = lim(mCmp[2]); }
+    else P.competicion = lim(tit ? tit.textContent : '');
+    P.jornada = (trozo('md-header-top').match(/Jornada\s*(\d+)/i) || [])[1] || '';
+    P.estadio = trozo('md-header-mid');
+
+    var eqs = trozo('md-teams').match(/^(.*?)(\d+)\s*-\s*(\d+)(.*)$/);
+    if(eqs){
+      P.local.nombre = lim(eqs[1]);     P.local.goles = +eqs[2];
+      P.visitante.goles = +eqs[3];      P.visitante.nombre = lim(eqs[4]);
     }
-    aviso('Leyendo el acta…');
+
+    return Promise.resolve()
+      .then(function(){ pulsaTexto('Informaci.n del partido'); return esperaA(function(){ return trozo('info-fecha'); }, 5000); })
+      .then(function(){
+        P.fecha  = fechaFfcv(trozo('info-fecha'));
+        P.hora   = (trozo('info-hora').match(/(\d{1,2}:\d{2})/) || [])[1] || '';
+        P.ciudad = lim(trozo('info-localidad').replace(/^[a-z_]+\s/,''));
+        var arb = trozo('info-arbitros');
+        var re = /(Árbitro principal|Árbitro asistente|Cuarto árbitro|Árbitro)\s+([A-ZÁÉÍÓÚÑ][^ÁÉÍÓÚ]*?)(?=\s*(?:Árbitro|Cuarto|$))/g, m;
+        while((m = re.exec(arb))) P.arbitros.push({ cargo: lim(m[1]), nombre: lim(m[2]) });
+
+        pulsaTexto('Alineaciones');
+        return esperaA(function(){ return document.querySelector('.alineacion-item'); }, 8000);
+      })
+      .then(function(){
+        var pest = Array.prototype.slice.call(document.querySelectorAll('.alineacion-tab-redesign'));
+        if(!pest.length){ leeBloqueFfcv(P.local); return null; }
+        pest[0].click();
+        return esperaA(function(){ return document.querySelector('.alineacion-item'); }, 6000)
+          .then(function(){
+            leeBloqueFfcv(P.local);
+            var pest2 = Array.prototype.slice.call(document.querySelectorAll('.alineacion-tab-redesign'));
+            if(!pest2[1]) return null;
+            var antes = P.local.titulares.length ? lim((document.querySelector('.alineacion-nombre')||{}).textContent) : '';
+            pest2[1].click();
+            return esperaA(function(){
+              var n = document.querySelector('.alineacion-nombre');
+              return (n && lim(n.textContent) !== antes) ? n : null;
+            }, 6000).then(function(){ leeBloqueFfcv(P.visitante); });
+          });
+      })
+      .then(function(){
+        pulsaTexto('Cronolog.a');
+        return esperaA(function(){ return document.querySelector('.timeline-item'); }, 8000);
+      })
+      .then(function(){
+        leeCronologiaFfcv(P);
+        try{ if(vuelvoA) location.hash = vuelvoA; }catch(e){}
+        cierra(P);
+        return P;
+      });
+  }
+
+  // ── De la pagina a la app ────────────────────────────────────
+  // El acta del PNFG (futgal y las federaciones con su mismo programa)
+  // viene entera en el HTML, asi que se vuelve a pedir la pagina: asi se
+  // lee sin traducir por el navegador y con la codificacion buena.
+  function actaPnfg(){
     var dir = location.href.split('#')[0];
-    fetch(dir, { credentials:'include' })
+    return fetch(dir, { credentials:'include' })
       .then(function(r){ return r.arrayBuffer(); })
       .then(function(buf){
         var txt = new TextDecoder('utf-8').decode(buf);
@@ -278,10 +468,31 @@
         if(cs !== 'utf-8'){ try{ txt = new TextDecoder(cs).decode(buf); }catch(e){} }
         var doc = new DOMParser().parseFromString(txt, 'text/html');
         var P = leeActaFutgal(doc);
-        if(!P.local.nombre || !P.local.titulares.length){
+        P.origen = dir;
+        return P;
+      });
+  }
+
+  // ¿Que tengo delante? Por la direccion y por lo que hay en la pagina.
+  function queFederacion(){
+    if(/ffcv\.es$/i.test(location.hostname) || document.getElementById('md-teams')) return 'ffcv';
+    if(/NFG_CmpPartido/i.test(location.href) || /\/pnfg\//i.test(location.pathname)) return 'pnfg';
+    return '';
+  }
+
+  function arranca(){
+    var cual = queFederacion();
+    if(!cual){
+      aviso('Esto se usa estando en la ficha de un partido de la web de tu federación '
+          + '(futgal.es, ffcv.es…)', true);
+      return;
+    }
+    aviso('Leyendo el acta…');
+    (cual === 'ffcv' ? leeActaFfcv() : actaPnfg())
+      .then(function(P){
+        if(!P || !P.local.nombre || !P.local.titulares.length){
           aviso('Esta página no parece una ficha de partido con alineaciones', true); return;
         }
-        P.origen = dir;
         var destino = APP + '/datos.html#acta=' + encodeURIComponent(JSON.stringify(P));
         var v = null;
         try{ v = window.open(destino, '_blank'); }catch(e){}
@@ -307,6 +518,7 @@
     v.appendChild(t); v.appendChild(a);
   }
 
-  window.OIActaFutgal = { lee: leeActaFutgal, cierra: cierra };
+  window.OIActaFutgal = { lee: leeActaFutgal, ffcv: leeActaFfcv, cierra: cierra,
+                          federacion: queFederacion };
   if(!window.__OI_ACTA_SOLO_CARGAR) arranca();
 })();
