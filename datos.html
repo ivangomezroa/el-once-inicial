@@ -1641,6 +1641,10 @@ function confirmaLado(lado){
   if(actual){ tab='partidos'; pintaFicha(); }
   abreActas();
 }
+function avisaArrastra(){
+  avisa('Este botón no se pulsa aquí: arrástralo a la barra de marcadores del navegador');
+  return false;
+}
 function borraActa(id){
   const p=partidos[id]; if(!p) return;
   if(!confirm('¿Quitar el acta de la jornada '+(p.jornada||'?')+' ('+p.local.nombre+' - '+p.visitante.nombre+')?')) return;
@@ -1671,10 +1675,23 @@ function ventanaElige(p){
 }
 function abreActas(){
   const ids=Object.keys(partidos).sort((a,b)=>ordenActa(partidos[b])-ordenActa(partidos[a]));
+  const MARCADOR = "javascript:(function(){var s=document.createElement('script');"
+    +"s.src='https://app.elonceinicial.com/acta-futgal.js?v='+Date.now();"
+    +"document.body.appendChild(s);})()";
   let c='<button class="btn" onclick="pideActa()">Elegir acta en PDF…</button>'
-    +'<div style="font-size:11px;color:var(--text3);line-height:1.6;margin:8px 0 14px;">'
+    +'<div style="font-size:11px;color:var(--text3);line-height:1.6;margin:8px 0 12px;">'
     +'El acta oficial se descarga de <b>marcadores.rfef.es</b> (en la ficha del partido, "Acta"). '
-    +'De ella salen la alineación, los cambios, los goles, las tarjetas y los minutos de cada jugador.</div>';
+    +'De ella salen la alineación, los cambios, los goles, las tarjetas y los minutos de cada jugador.</div>'
+    +'<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:0 0 14px;">'
+    +'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:13px;letter-spacing:.08em;'
+    +'text-transform:uppercase;color:var(--gold);margin-bottom:6px;">Actas de futgal, de un clic</div>'
+    +'<div style="font-size:11px;color:var(--text3);line-height:1.6;margin-bottom:8px;">'
+    +'Arrastra este botón a la barra de marcadores del navegador. Después, estando en la ficha de '
+    +'un partido en <b>futgal.es</b>, lo pulsas y el acta entra aquí sola.</div>'
+    +'<a href="'+esc(MARCADOR)+'" onclick="return avisaArrastra()" '
+    +'style="display:inline-block;background:var(--gold);color:#0d1530;font-weight:700;'
+    +'font-size:12px;padding:7px 14px;border-radius:6px;text-decoration:none;cursor:grab;">'
+    +'⬇ Acta a El Once Inicial</a></div>';
   if(!ids.length) c+='<div style="font-size:12px;color:var(--text3);">Todavía no hay actas cargadas.</div>';
   else c+=ids.map(function(id){ const p=partidos[id]; const eq=p[p.nuestro]||{};
       return '<div class="acta-f"><b>J'+esc(p.jornada||'—')+'</b>'
@@ -2800,8 +2817,55 @@ window.addEventListener('oi-datos', function(ev){
   }catch(e){}
 });
 
+/* ══════════════════════════════════════════════════════════════
+   ACTAS DE FUTGAL
+   El marcador del navegador lee la ficha del partido en futgal.es y
+   abre esta pantalla con el acta en la propia direccion. Aqui solo se
+   pregunta donde va: a Datos (nuestros partidos) o a Analisis (los del
+   rival). El acta queda guardada un momento en el navegador, asi que
+   si se va a Analisis llega entera.
+   ══════════════════════════════════════════════════════════════ */
+function miraActaFutgal(){
+  if(!window.OIActa) return;
+  var p = OIActa.deLaDireccion();
+  if(!p) return;
+  ventanaDestinoActa(p);
+}
+// ¿Sale nuestra plantilla en este acta? Entonces lo normal es Datos.
+function actaEsNuestra(p){
+  try{ return !!ladoProbable(p); }catch(e){ return false; }
+}
+function ventanaDestinoActa(p){
+  var nuestra = actaEsNuestra(p);
+  ponMdl('Acta recibida de futgal',
+    '<div style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:4px;">'
+    +esc(p.competicion)+(p.grupo?' · Grupo '+esc(p.grupo):'')+' · Jornada '+esc(p.jornada)+' · '+esc(fechaActa(p.fecha))+'</div>'
+    +'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:19px;letter-spacing:.04em;margin-bottom:12px;">'
+    +esc(p.local.nombre)+' <span style="color:var(--gold);">'+esc(p.local.goles)+' - '+esc(p.visitante.goles)+'</span> '+esc(p.visitante.nombre)+'</div>'
+    +'<div class="elige">'
+    +'<button class="btn'+(nuestra?'':' btn-ghost')+'" onclick="actaADatos()">Guardar en Datos</button>'
+    +'<button class="btn'+(nuestra?' btn-ghost':'')+'" onclick="actaAAnalisis()">Mandar a Análisis</button>'
+    +'</div>'
+    +'<div style="font-size:11px;color:var(--text3);margin-top:10px;line-height:1.6;">'
+    +'<b>Datos</b> suma minutos, goles y tarjetas a los jugadores de tu plantilla.<br>'
+    +'<b>Análisis</b> lo lleva al informe de un rival: alineación, plantilla y fichas de Captación.'
+    +(nuestra?'<br>Marcado el que encaja con tu plantilla.':'')+'</div>');
+}
+function actaADatos(){
+  var p = OIActa.pendiente(); OIActa.olvida();
+  if(!p){ avisa('Se ha perdido el acta; vuelve a pulsar el botón en futgal'); cierraMdl(); return; }
+  actaPend = p;
+  p.nuestro = ladoProbable(p);
+  ventanaElige(p);
+}
+function actaAAnalisis(){
+  // sigue guardada en el navegador: Analisis la recoge al abrirse
+  location.href = 'analisis.html';
+}
+
 // ── Arranque ──
 cargaPlantilla(); cargaOoii(); cargaFichas(); cargaPartidos(); pintaLista(''); pintaEscudo();
+miraActaFutgal();
 </script>
 <script>
 /* ══════════════════════════════════════════════════════════════
