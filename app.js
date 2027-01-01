@@ -719,7 +719,7 @@ let selPos=null, editJid=null, editCid=null, movJid=null;
 let posExpanded={}; // {P1: true, P3: true, ...} — posiciones con lista desplegada
 let posFiltro={};   // {P7: "car"} — lo escrito en el buscador de cada puesto
 let posTodos={};    // {P7: true}  — enseñar también a los de otros puestos
-let flt={txt:"",sec:"",est:""};
+let flt={txt:"",sec:"",est:"",eq:""};
 let fd={s:"PORTEROS",pos:"P1",n:"",eq:"",cat:"",est:"INTERESA",ico:[],repre:"",contacto:"",tel:"",tm:"",bs:"",obs:"",perfil:""};
 let toast=null, tTmr=null, searchTmr=null;
 let ultimoAlta=null;   // el último jugador registrado, para poder ir a su ficha
@@ -1105,15 +1105,26 @@ function bdFiltrados(){
   return jug.filter(j=>{
     const texto = sinTildes((j.n||'')+' '+(j.eq||'')+' '+(j.perfil||'')+' '+(j.cat||''));
     const casa = !t || trozos.every(x=>texto.includes(x));
-    return casa && (!flt.sec||j.s===flt.sec) && (!flt.est||j.est===flt.est);
+    // El equipo, aparte: el buscador de arriba mezcla nombre, equipo y
+    // perfil, y muchas veces lo que se quiere es ver SOLO un club. Se
+    // busca por trozo y sin tildes, asi que "poble" encuentra POBLENSE.
+    const eqBuscado = sinTildes(flt.eq||'').trim();
+    const delEquipo = !eqBuscado || sinTildes(j.eq||'').includes(eqBuscado);
+    return casa && delEquipo && (!flt.sec||j.s===flt.sec) && (!flt.est||j.est===flt.est);
   });
 }
 
 function rBD(){
   const secs=[...new Set(jug.map(j=>j.s))];
+  // Los equipos que hay de verdad en la base, para sugerirlos mientras se
+  // escribe. Sin datalist habria que acordarse de como se escribio cada uno.
+  const equipos=[...new Set(jug.map(j=>(j.eq||'').trim()).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,'es'));
   return`
     <div class="flt">
       <input id="search-bd" placeholder="🔍 Buscar nombre, equipo o perfil..." value="${escHtml(flt.txt)}" oninput="sf('txt',this.value)" autocomplete="off" spellcheck="false">
+      <input id="bd-equipo" list="bd-equipos" placeholder="\u26bd Equipo..." value="${escHtml(flt.eq)}" oninput="sf('eq',this.value)" autocomplete="off" spellcheck="false">
+      <datalist id="bd-equipos">${equipos.map(e=>`<option value="${escHtml(e)}"></option>`).join("")}</datalist>
       <select onchange="sf('sec',this.value)"><option value="">Todas las posiciones</option>${secs.map(s=>`<option ${flt.sec===s?'selected':''} value="${s}">${s}</option>`).join("")}</select>
       <select onchange="sf('est',this.value)"><option value="">Todos los estados</option>${Object.keys(EST).map(e=>`<option ${flt.est===e?'selected':''} value="${e}">${e}</option>`).join("")}</select>
       <button class="bg" id="bd-limpiar" onclick="cf()" style="display:none">✕ Limpiar</button>
@@ -1132,7 +1143,7 @@ function bdPintaLista(){
   const c=document.getElementById('bd-cuenta');
   if(c) c.textContent = f.length+' de '+jug.length+' jugadores';
   const l=document.getElementById('bd-limpiar');
-  if(l) l.style.display = (flt.txt||flt.sec||flt.est) ? '' : 'none';
+  if(l) l.style.display = (flt.txt||flt.sec||flt.est||flt.eq) ? '' : 'none';
 }
 
 function bdTarjetas(f){
@@ -1972,7 +1983,7 @@ window.svEB = id => {
 };
 window.sf = (k,v) => {
   flt={...flt,[k]:v};
-  if(k==='txt'){
+  if(k==='txt' || k==='eq'){
     // Al escribir se repinta SOLO la lista, nunca la pantalla entera: así
     // el cursor no se sale de la caja. Un respiro de 120ms para no rehacer
     // 300 tarjetas con cada tecla.
@@ -1982,13 +1993,13 @@ window.sf = (k,v) => {
     render();   // los desplegables sí pueden repintar: no se escribe en ellos
   }
 };
-window.cf  = () => { flt={txt:"",sec:"",est:""}; render(); };
+window.cf  = () => { flt={txt:"",sec:"",est:"",eq:""}; render(); };
 // Abrir la ficha de un jugador en la Base de datos, filtrando por su
 // nombre para que se vea solo él y no haya que buscarlo entre 300.
 window.verFicha = id => {
   const j=jug.find(x=>String(x.id)===String(id));
   if(!j){ shT('Ese jugador ya no está','err'); return; }
-  view='bd'; flt={txt:j.n||"", sec:"", est:""}; editJid=j.id; ultimoAlta=null;
+  view='bd'; flt={txt:j.n||"", sec:"", est:"", eq:""}; editJid=j.id; ultimoAlta=null;
   render();
   setTimeout(()=>{
     const el=document.getElementById('en-'+j.id);
