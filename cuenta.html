@@ -100,6 +100,13 @@ input:disabled{color:var(--text3);background:rgba(0,0,0,.2);}
   .fila{grid-template-columns:1fr;gap:4px;}
   #app{padding:12px 10px 50px;}
 }
+
+/* Permisos por persona */
+.perms{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.perm{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+      border:1px solid var(--border);font-size:11px;cursor:pointer;white-space:nowrap}
+.perm input{margin:0;cursor:pointer;accent-color:var(--gold)}
+.perm:has(input:checked){border-color:rgba(200,168,75,.55);color:var(--gold)}
 </style>
 <script src="/oi-sesion.js"></script>
 </head>
@@ -205,20 +212,20 @@ async function carga(){
 
   miembros = []; pendientes = [];
   if(espacio){
-    const ms = await api('/rest/v1/miembros?espacio_id=eq.'+espacio.id+'&select=perfil_id,rol,cargo,creado_en');
+    const ms = await api('/rest/v1/miembros?espacio_id=eq.'+espacio.id+'&select=perfil_id,rol,cargo,permisos,creado_en');
     const ids = (ms||[]).map(m=>m.perfil_id);
     let perfiles = [];
     if(ids.length) perfiles = await api('/rest/v1/perfiles?id=in.('+ids.join(',')+')&select=id,email,nombre') || [];
     miembros = (ms||[]).map(m=>{
       const p = perfiles.find(x=>x.id===m.perfil_id) || {};
       return {id:m.perfil_id, rol:m.rol, cargo:m.cargo||'', desde:m.creado_en,
-              email:p.email||'—', nombre:p.nombre||''};
+              permisos:m.permisos||{}, email:p.email||'—', nombre:p.nombre||''};
     }).sort((a,b)=> (a.rol==='propietario'?0:1)-(b.rol==='propietario'?0:1) ||
                     String(a.nombre||a.email).localeCompare(String(b.nombre||b.email),'es'));
     if(espacio.rol==='propietario'){
       try{
         pendientes = await api('/rest/v1/invitaciones?espacio_id=eq.'+espacio.id+
-          '&aceptada_en=is.null&select=id,email,rol,cargo,token,caduca_en,creado_en&order=creado_en.desc') || [];
+          '&aceptada_en=is.null&select=id,email,rol,cargo,permisos,token,caduca_en,creado_en&order=creado_en.desc') || [];
       }catch(e){ pendientes = []; }
     }
   }
@@ -276,6 +283,33 @@ function hojaEspacio(){
 }
 
 // ── Miembros ──
+
+// ══════════════ PERMISOS POR PERSONA ══════════════
+// Las dos áreas que tienen tablas propias en la base. Lo demás —pizarra,
+// sesiones, planificación y datos del equipo— es el trabajo común del
+// cuerpo técnico y lo ve todo el mundo.
+// Esto de aquí SOLO pinta y guarda: quien manda de verdad son las reglas
+// de la base de datos (09_permisos.sql). Esconder un icono no protege
+// nada, porque con su propia sesión cualquiera puede pedir la tabla.
+const AREAS = [
+  ['captacion', 'Captación', 'La base de datos de jugadores y los campogramas'],
+  ['analisis',  'Análisis',  'Informes de rival, rivales y calendario']
+];
+// Lo que no esté dicho se da por permitido, igual que en la base.
+function tiene(permisos, area){
+  const v = permisos && permisos[area];
+  return v === undefined || v === null ? true : !!v;
+}
+function casillasPermisos(id, permisos, puedo){
+  return '<div class="perms">' + AREAS.map(function(a){
+    const si = tiene(permisos, a[0]);
+    if(!puedo) return si ? '<span class="chapa">'+a[1]+'</span>' : '';
+    return '<label class="perm" title="'+esc(a[2])+'">'
+      + '<input type="checkbox" data-perm="'+esc(id)+'" data-area="'+a[0]+'"'+(si?' checked':'')+'>'
+      + '<span>'+a[1]+'</span></label>';
+  }).join('') + '</div>';
+}
+
 function hojaMiembros(){
   if(!espacio) return '';
   const puedo = soyPropietario();
@@ -292,6 +326,7 @@ function hojaMiembros(){
       if(!soyYo){
         der += '<select data-rol="'+esc(m.id)+'">'+ROLES.map(r=>'<option value="'+r[0]+'"'+
           (m.rol===r[0]?' selected':'')+'>'+r[1]+' · '+r[2]+'</option>').join('')+'</select>'
+          + casillasPermisos(m.id, m.permisos, true)
           +'<button class="btn rojo" data-a="quita" data-id="'+esc(m.id)+'" data-n="'+esc(m.nombre||m.email)+'">Quitar</button>';
       } else {
         der += '<span class="chapa prop">'+esc(ROL_LB[m.rol]||m.rol)+'</span>';
@@ -314,6 +349,8 @@ function hojaMiembros(){
           .map(r=>'<option value="'+r[0]+'">'+r[1]+' · '+r[2]+'</option>').join('')+'</select>'
         +'<input type="text" id="c-inv-cargo" list="lista-cargos" placeholder="Cargo (opcional)">'
       +'</div>'
+      +'<div class="et" style="margin:10px 0 6px;">A qué podrá entrar</div>'
+      + casillasPermisos('nuevo', {}, true)
       +'<div class="acciones"><button class="btn oro" data-a="invita">Crear invitación</button></div>'
       +'<div class="nota">Le llega un correo para ponerse su contraseña y, al entrar, ya está dentro del espacio '
         +'con el rol que le hayas puesto. El enlace caduca a los 14 días y <b>sólo sirve para ese correo</b>. '
@@ -327,7 +364,9 @@ function hojaMiembros(){
             const dias = Math.ceil((new Date(p.caduca_en) - new Date())/86400000);
             return '<div class="item"><div class="ava">✉</div>'
               +'<div class="quien"><div class="n">'+esc(p.email)+'</div>'
-              +'<div class="e">'+esc(ROL_LB[p.rol]||p.rol)+(p.cargo?' · '+esc(p.cargo):'')+' · '
+              +'<div class="e">'+esc(ROL_LB[p.rol]||p.rol)+(p.cargo?' · '+esc(p.cargo):'')
+              + (AREAS.filter(function(a){ return !tiene(p.permisos, a[0]); })
+                      .map(function(a){ return ' · sin '+a[1]; }).join(''))+' · '
               +(dias>0?('caduca en '+dias+(dias===1?' día':' días')):'caducada')+'</div></div>'
               +'<button class="btn" data-a="reenvia" data-id="'+esc(p.id)+'" data-n="'+esc(p.email)+'">Reenviar correo</button>'
               +'<button class="btn" data-a="copia" data-t="'+esc(p.token)+'">Copiar enlace</button>'
@@ -393,6 +432,27 @@ function engancha(){
       }catch(e){ avisa(e.message||'No se ha podido guardar el cargo', true); await carga(); }
       return;
     }
+    // Una casilla de permisos: se guarda sola, con la función de la base
+    // (solo el propietario, y nunca los suyos propios).
+    const k = ev.target.closest('[data-perm]');
+    if(k && espacio){
+      const id = k.getAttribute('data-perm');
+      if(id === 'nuevo') return;                 // las del invitado se leen al invitar
+      const m = miembros.find(x=>x.id===id);
+      if(!m) return;
+      const antes = Object.assign({}, m.permisos||{});
+      const nuevos = Object.assign({}, antes);
+      nuevos[k.getAttribute('data-area')] = k.checked;
+      try{
+        await rpc('poner_permisos', {p_espacio:espacio.id, p_perfil:id, p_permisos:nuevos});
+        m.permisos = nuevos;
+        avisa('Permisos guardados');
+      }catch(e){
+        k.checked = !k.checked;                  // se deshace lo que se ve
+        avisa(e.message||'No se han podido guardar los permisos', true);
+      }
+      return;
+    }
     const s = ev.target.closest('[data-rol]'); if(!s || !espacio) return;
     try{
       await api('/rest/v1/miembros?espacio_id=eq.'+espacio.id+'&perfil_id=eq.'+s.getAttribute('data-rol'),
@@ -447,10 +507,14 @@ async function accion(a, b){
     const em=(document.getElementById('c-inv-mail').value||'').trim();
     const rol=document.getElementById('c-inv-rol').value;
     const cargo=(document.getElementById('c-inv-cargo').value||'').trim();
+    const permisos={};
+    document.querySelectorAll('[data-perm="nuevo"]').forEach(function(c){
+      permisos[c.getAttribute('data-area')] = c.checked;
+    });
     if(!em || em.indexOf('@')<0){ avisa('Pon un correo válido', true); return pinta(); }
     b.disabled=true; b.textContent='Invitando…';
     try{
-      const r = await invitaDeVerdad(em, rol, null, cargo);
+      const r = await invitaDeVerdad(em, rol, null, cargo, permisos);
       await copia(r.enlace);
       if(r.correo)        avisa('Invitación enviada a '+em+' · enlace copiado por si acaso');
       else if(r.yaTenia)  avisa(em+' ya tenía cuenta · le hemos mandado el enlace para entrar');
@@ -514,12 +578,12 @@ function enlaceDe(token){
 // está puesta (o se cae), no se deja a medias: se crea igualmente la
 // invitación contra la base de datos y queda el enlace para mandarlo a
 // mano, que es como funcionaba antes.
-async function invitaDeVerdad(email, rol, invitacionId, cargo){
+async function invitaDeVerdad(email, rol, invitacionId, cargo, permisos){
   try{
     const tok = await (window.OISesion ? window.OISesion.testigo() : null);
     const cuerpo = invitacionId
       ? {espacio_id:espacio.id, invitacion_id:invitacionId}
-      : {espacio_id:espacio.id, email:email, rol:rol, cargo:cargo||''};
+      : {espacio_id:espacio.id, email:email, rol:rol, cargo:cargo||'', permisos:permisos||{}};
     const r = await fetch('/api/invitar', {method:'POST',
       headers:{'Content-Type':'application/json', 'Authorization':'Bearer '+tok},
       body: JSON.stringify(cuerpo)});
@@ -531,7 +595,8 @@ async function invitaDeVerdad(email, rol, invitacionId, cargo){
   }catch(e){
     if(e && e.message && e.message!=='sin-funcion' && !/Failed to fetch|NetworkError/i.test(e.message)) throw e;
     if(invitacionId) throw new Error('Para reenviar el correo hace falta el servidor; de momento copia el enlace');
-    const tok = await rpc('invitar', {p_espacio:espacio.id, p_email:email, p_rol:rol, p_cargo:cargo||null});
+    const tok = await rpc('invitar', {p_espacio:espacio.id, p_email:email, p_rol:rol,
+                                      p_cargo:cargo||null, p_permisos:permisos||{}});
     return {enlace:enlaceDe(tok), correo:false, yaTenia:false, aviso:''};
   }
 }
