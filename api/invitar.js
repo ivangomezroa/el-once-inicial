@@ -46,6 +46,15 @@ module.exports = async (req, res) => {
   const email   = String(cuerpo.email || '').trim().toLowerCase();
   const rol     = String(cuerpo.rol || 'entrenador');
   const cargo   = String(cuerpo.cargo || '').trim().slice(0, 60);
+  // A qué áreas podrá entrar. Solo se aceptan las dos que existen, y solo
+  // como sí/no: lo que venga raro se ignora en vez de colarse en la base.
+  const AREAS   = ['captacion', 'analisis'];
+  const permisos = {};
+  if (cuerpo.permisos && typeof cuerpo.permisos === 'object') {
+    AREAS.forEach(function (a) {
+      if (a in cuerpo.permisos) permisos[a] = !!cuerpo.permisos[a];
+    });
+  }
   const espacio = String(cuerpo.espacio_id || '').trim();
   // Reenviar: no se crea otra invitación, se vuelve a mandar la que ya hay.
   const reenvio = String(cuerpo.invitacion_id || '').trim();
@@ -99,7 +108,8 @@ module.exports = async (req, res) => {
       //     llama: así el permiso se comprueba otra vez allí.
       token = await pide(URL_BASE + '/rest/v1/rpc/invitar', {
         method: 'POST', headers: conQuienLlama,
-        body: JSON.stringify({ p_espacio: espacio, p_email: email, p_rol: rol, p_cargo: cargo || null })
+        body: JSON.stringify({ p_espacio: espacio, p_email: email, p_rol: rol,
+                               p_cargo: cargo || null, p_permisos: permisos })
       });
       if (!token || typeof token !== 'string') return fin(res, 500, { error: 'No se ha podido crear la invitación' });
     }
@@ -137,7 +147,8 @@ module.exports = async (req, res) => {
 
     return fin(res, 200, { ok: true, enlace: enlace, correo: correo, yaTenia: yaTenia,
                            reenviada: !!reenvio, aviso: avisoCorreo, email: aQuien, rol: suRol,
-                           cargo: reenvio ? null : (cargo || null) });
+                           cargo: reenvio ? null : (cargo || null),
+                           permisos: reenvio ? null : permisos });
   } catch (e) {
     const est = (e && e.estado) || 500;
     return fin(res, est === 401 ? 401 : (est === 403 ? 403 : 500),
