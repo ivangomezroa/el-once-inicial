@@ -395,6 +395,36 @@ function guardaInvitacionDeURL(){
     try{ history.replaceState(null, '', location.pathname + (location.hash||'')); }catch(e){}
   }
 }
+// ── ACTAS QUE LLEGAN DESDE FUTGAL ────────────────────────────────
+// El marcador del navegador lee la ficha del partido en futgal.es y abre
+// la app con el acta en la propia direccion (#acta=...). Aqui se recoge,
+// se guarda un momento en el navegador y se limpia la direccion, que si
+// no el acta se volveria a cargar al recargar la pagina.
+var K_ACTA = 'oi_acta_pendiente';
+
+function actaDeLaDireccion(){
+  try{
+    var m = /[#&]acta=([^&]+)/.exec(location.hash || '');
+    if(!m) return null;
+    var p = JSON.parse(decodeURIComponent(m[1]));
+    try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+    if(p && p.local && p.visitante && p.local.titulares){
+      guardaActaPendiente(p);
+      return p;
+    }
+  }catch(e){}
+  return null;
+}
+function guardaActaPendiente(p){
+  try{ localStorage.setItem(K_ACTA, JSON.stringify(p)); }catch(e){}
+}
+function actaPendiente(){
+  try{ var s = localStorage.getItem(K_ACTA); return s ? JSON.parse(s) : null; }catch(e){ return null; }
+}
+function olvidaActaPendiente(){
+  try{ localStorage.removeItem(K_ACTA); }catch(e){}
+}
+
 // ── PERMISOS DEL ESPACIO ABIERTO ─────────────────────────────────
 // A qué áreas entra esta persona en este espacio. Lo decide la base de
 // datos (09_permisos.sql); esto es solo la copia que usa la pantalla para
@@ -1461,6 +1491,15 @@ window.OISesion = {
   permisos: permisosGuardados,
   repasaPermisos: traePermisos,
   pendiente: pzPend
+};
+
+// Actas de futgal: OIActa.deLaDireccion() al abrir la pantalla,
+// OIActa.pendiente() para recogerla desde otra pantalla.
+window.OIActa = {
+  deLaDireccion: actaDeLaDireccion,
+  pendiente: actaPendiente,
+  guarda: guardaActaPendiente,
+  olvida: olvidaActaPendiente
 };
 
 if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arranca);
