@@ -6050,7 +6050,29 @@ const ACTA_CAPPOS={1:'P1', 2:'P2',3:'P3',4:'P4', 5:'P5', 6:'P6', 7:'P7',8:'P8',9
 
 function pideActaInforme(){
   if(!curRep){ toast('Abre o crea un informe antes de cargar un acta'); return; }
+  // Si viene una de futgal esperando, esa antes que pedir un PDF
+  const p = window.OIActa && OIActa.pendiente();
+  if(p && p.local && p.local.titulares){ usaActaFutgal(p); return; }
   document.getElementById('file-acta-inf').click();
+}
+/* ── Actas de futgal ──────────────────────────────────────────
+   Llegan del marcador del navegador, por Datos, que pregunta si el
+   acta es nuestra o de un rival. Aqui se trata igual que la del PDF:
+   el lector ya ha hecho su trabajo y lo que llega es el partido.     */
+function miraActaFutgal(){
+  if(!window.OIActa) return;
+  const p = OIActa.deLaDireccion() || OIActa.pendiente();
+  if(!p || !p.local || !p.local.titulares) return;
+  if(!curRep){
+    toast('Acta de futgal lista: abre el informe del rival y pulsa "📄 Cargar acta"');
+    return;
+  }
+  usaActaFutgal(p);
+}
+function usaActaFutgal(p){
+  OIActa.olvida();
+  const lado = ladoDelInforme(p);
+  if(lado) aplicaActa(p, lado); else ventanaLadoActa(p);
 }
 function actaElegidaInforme(ev){
   const f=ev.target.files&&ev.target.files[0]; ev.target.value='';
@@ -7534,6 +7556,7 @@ function init(){
   });
   setTimeout(fitPages,120);
   setTimeout(()=>{ try{ avisaEspacio(); }catch(e){} },900);
+  setTimeout(()=>{ try{ miraActaFutgal(); }catch(e){} },1200);
   try{ nubeInit(); }catch(e){ console.warn('nube no disponible',e); }
 
   // Reajustar el escalado de las páginas al cambiar el tamaño / girar el móvil.
