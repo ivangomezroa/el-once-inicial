@@ -358,7 +358,7 @@ function accion(a, b){
 
   if(a === 'salir'){ salir(); return; }
   if(a === 'cambiar'){
-    grabaLS(K_ESP, null); location.reload(); return;
+    grabaLS(K_ESP, null); grabaLS(K_PERM, null); location.reload(); return;
   }
 }
 
@@ -376,7 +376,7 @@ function salir(){
   testigo().then(function(){
     return pide('/auth/v1/logout', {method:'POST'}).catch(function(){});
   }).catch(function(){}).then(function(){
-    grabaLS(K_SES, null); grabaLS(K_ESP, null);
+    grabaLS(K_SES, null); grabaLS(K_ESP, null); grabaLS(K_PERM, null);
     location.reload();
   });
 }
@@ -394,6 +394,38 @@ function guardaInvitacionDeURL(){
     try{ history.replaceState(null, '', location.pathname + (location.hash||'')); }catch(e){}
   }
 }
+// ── PERMISOS DEL ESPACIO ABIERTO ─────────────────────────────────
+// A qué áreas entra esta persona en este espacio. Lo decide la base de
+// datos (09_permisos.sql); esto es solo la copia que usa la pantalla para
+// no enseñar lo que no toca. Si alguien se saltara esto, la base le
+// devolvería cero filas igualmente.
+var K_PERM = 'oi_permisos';
+function permisosGuardados(){
+  var p = leeLS(K_PERM);
+  // Son de ESTE espacio, no de otro: si no coincide, no valen.
+  if(p && esp && esp.id && p.espacio === esp.id) return p;
+  return null;
+}
+// Sin respuesta todavía (primera vez, o sin cobertura) se da por
+// permitido: es lo mismo que hace la base, y así nadie se queda sin su
+// propia app por no tener red.
+function puedeArea(area){
+  var p = permisosGuardados();
+  if(!p) return true;
+  return p[area] !== false;
+}
+function traePermisos(){
+  if(!ses || !esp || !esp.id) return Promise.resolve(null);
+  return rpc('mis_permisos', {p_espacio: esp.id}).then(function(d){
+    if(!d || typeof d !== 'object') return null;
+    var p = {espacio: esp.id, rol: d.rol || (esp && esp.rol) || '',
+             captacion: d.captacion !== false, analisis: d.analisis !== false};
+    grabaLS(K_PERM, p);
+    try{ window.dispatchEvent(new CustomEvent('oi-permisos', {detail:p})); }catch(e){}
+    return p;
+  }).catch(function(){ return null; });   // sin cobertura: se queda lo de antes
+}
+
 function aplicaInvitacion(){
   var t = null;
   try{ t = localStorage.getItem(K_INV); }catch(e){}
@@ -991,13 +1023,13 @@ function arranca(){
     if(!t){ quitaVelo(); modo = 'entrar'; pintaEntrar(); return; }
     return aplicaInvitacion().then(function(){
       cargaSesion();
-      if(esp && esp.id){ quitaVelo(); ponChip(); pzArranca(); return; }
+      if(esp && esp.id){ quitaVelo(); ponChip(); pzArranca(); traePermisos(); return; }
       return rpc('mis_espacios').then(function(lista){
         lista = lista || [];
         if(lista.length === 1){
           grabaLS(K_ESP, {id:lista[0].id, nombre:lista[0].nombre, rol:lista[0].rol});
           esp = leeLS(K_ESP);
-          quitaVelo(); ponChip(); pzArranca();
+          quitaVelo(); ponChip(); pzArranca(); traePermisos();
         } else {
           pintaEspacios(lista);
         }
@@ -1335,6 +1367,10 @@ window.OISesion = {
   borrado: pzBorrado,
   sube: pzSubeSiHay,
   baja: pzBaja,
+  // A qué áreas entra quien está dentro: OISesion.puede('captacion')
+  puede: puedeArea,
+  permisos: permisosGuardados,
+  repasaPermisos: traePermisos,
   pendiente: pzPend
 };
 
