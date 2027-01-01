@@ -571,7 +571,9 @@ async function accion(a, b){
 }
 
 function enlaceDe(token){
-  return location.origin + '/analisis.html?invitacion=' + token;
+  // Al escritorio, no a Análisis: quien no tenga esa área se encontraría un
+  // "no tienes acceso" al entrar por primera vez.
+  return location.origin + '/inicio.html?invitacion=' + token;
 }
 // Invitar de verdad: lo hace la función de servidor, que es la única que
 // puede crearle la cuenta a alguien y mandarle el correo. Si todavía no
