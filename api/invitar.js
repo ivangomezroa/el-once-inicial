@@ -116,8 +116,12 @@ module.exports = async (req, res) => {
 
     const origen = (req.headers.origin && /^https?:\/\//.test(req.headers.origin))
       ? req.headers.origin
-      : 'https://' + (req.headers.host || 'app-integral.vercel.app');
-    const enlace = origen + '/analisis.html?invitacion=' + encodeURIComponent(token);
+      : 'https://' + (req.headers.host || 'app.elonceinicial.com');
+    // Se aterriza en el ESCRITORIO, no en Análisis. Con los permisos por
+    // persona, quien no tenga esa área vería un "no tienes acceso" nada más
+    // poner su contraseña, y parecería que algo ha fallado. La invitación la
+    // recoge oi-sesion.js, que lo cargan todas las pantallas.
+    const enlace = origen + '/inicio.html?invitacion=' + encodeURIComponent(token);
 
     // 4. El correo. Si la persona no tiene cuenta, se le manda la
     //    invitación de Supabase. Si YA la tiene —porque la invitaron
