@@ -282,6 +282,39 @@ body{
 </style>
 <link rel="stylesheet" href="/oi-movil.css?v=20261114">
 <script src="/oi-sesion.js"></script>
+<script>
+/* ── PUERTA DE ÁREA ────────────────────────────────────────────────
+   Quien no tenga esta área no vería ningún dato aunque entrase: las
+   reglas de la base no le devuelven ni una fila. Pero una pantalla
+   vacía y sin explicación parece una avería, así que se dice lo que
+   pasa. Mientras no se sepa (primera vez, o sin cobertura) se deja
+   pasar, que es lo mismo que hace la base. */
+(function(){
+  var AREA = 'captacion';
+  function mira(){
+    var S = window.OISesion;
+    if(!S || !S.puede || S.puede(AREA)) return;
+    document.documentElement.innerHTML =
+      '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<title>Sin acceso</title></head><body style="margin:0;min-height:100vh;display:flex;'
+      + 'align-items:center;justify-content:center;background:#0f1624;color:#ddd8cc;'
+      + 'font-family:Segoe UI,system-ui,sans-serif;padding:20px;text-align:center;">'
+      + '<div style="max-width:420px;">'
+      + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:22px;letter-spacing:.08em;'
+      + 'text-transform:uppercase;color:#C8A84B;margin-bottom:10px;">No tienes acceso</div>'
+      + '<p style="font-size:13px;line-height:1.6;color:#8a93a5;margin:0 0 18px;">'
+      + 'Esta parte de la app no est\u00e1 disponible para tu cuenta. '
+      + 'Si crees que deber\u00eda estarlo, h\u00e1blalo con el responsable del equipo.</p>'
+      + '<a href="/inicio.html" style="display:inline-block;padding:10px 18px;border-radius:8px;'
+      + 'background:#C8A84B;color:#0d1530;font-weight:800;font-size:13px;text-decoration:none;">'
+      + 'Volver al inicio</a></div></body>';
+  }
+  window.addEventListener('oi-permisos', mira);
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mira);
+  else mira();
+  setTimeout(mira, 1500);
+})();
+</script>
 </head>
 <body>
 
