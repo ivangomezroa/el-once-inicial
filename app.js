@@ -1751,7 +1751,7 @@ function cgPintaHoja(){
     b.onclick=()=>{ cgDraft.fase=b.dataset.f; cgPintaHoja(); };   // repintar: los botones cambian de color
   });
   $('cg-busca').oninput  = e => cgPintaClubes(e.target.value);
-  $('cg-esc').onclick    = () => $('cg-file').click();
+  $('cg-esc').onclick    = cgPideEscudo;
   $('cg-file').onchange  = cgEscudoElegido;
   $('cg-quita-esc').onclick = () => { cgDraft.escudo=''; cgPintaEscudoHoja(); };
   $('cg-ok').onclick     = cgGuardaHoja;
@@ -1800,6 +1800,27 @@ function cgPintaClubes(filtro){
   });
 }
 
+// Al pinchar donde va el escudo sale el mismo panel que en el resto de la
+// app (Datos, Inicio): subirlo del ordenador o pegar el enlace de una web.
+// Antes abría derecho el buscador de archivos, sin la opción del enlace.
+function cgPideEscudo(){
+  const archivo = () => { const f=document.getElementById('cg-file'); if(f) f.click(); };
+  if(!(window.OIImagen && OIImagen.elige)){ archivo(); return; }
+  OIImagen.elige('Escudo del equipo', archivo, cgEscudoDeEnlace);
+}
+function cgEscudoDeEnlace(){
+  const url = prompt('Pega el enlace de la imagen (empieza por http):');
+  if(url===null) return;
+  shT('Trayendo la imagen…','info');
+  window.OIImagen.deEnlace(url, 160, (d, soloEnlace) => {
+    // Si la web no deja copiarla, lo que llega es el enlace: se guarda tal
+    // cual, no tiene sentido meterlo en el almacén de imágenes.
+    cgDraft.escudo = soloEnlace ? d : imgGuarda(d);
+    cgPintaEscudoHoja();
+    shT(soloEnlace ? 'Guardado el enlace: si la web lo quita, el escudo desaparece'
+                   : 'Escudo puesto');
+  }, msg => shT(msg,'err'));
+}
 function cgEscudoElegido(e){
   const file=e.target.files && e.target.files[0];
   e.target.value='';
