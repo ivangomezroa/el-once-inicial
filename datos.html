@@ -1684,10 +1684,11 @@ function abreActas(){
     +'De ella salen la alineación, los cambios, los goles, las tarjetas y los minutos de cada jugador.</div>'
     +'<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:0 0 14px;">'
     +'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:13px;letter-spacing:.08em;'
-    +'text-transform:uppercase;color:var(--gold);margin-bottom:6px;">Actas de futgal, de un clic</div>'
+    +'text-transform:uppercase;color:var(--gold);margin-bottom:6px;">Actas de la federación, de un clic</div>'
     +'<div style="font-size:11px;color:var(--text3);line-height:1.6;margin-bottom:8px;">'
     +'Arrastra este botón a la barra de marcadores del navegador. Después, estando en la ficha de '
-    +'un partido en <b>futgal.es</b>, lo pulsas y el acta entra aquí sola.</div>'
+    +'un partido en la web de tu federación (<b>futgal.es</b>, <b>ffcv.es</b>…), lo pulsas y el '
+    +'acta entra aquí sola.</div>'
     +'<a href="'+esc(MARCADOR)+'" onclick="return avisaArrastra()" '
     +'style="display:inline-block;background:var(--gold);color:#0d1530;font-weight:700;'
     +'font-size:12px;padding:7px 14px;border-radius:6px;text-decoration:none;cursor:grab;">'
@@ -2837,7 +2838,7 @@ function actaEsNuestra(p){
 }
 function ventanaDestinoActa(p){
   var nuestra = actaEsNuestra(p);
-  ponMdl('Acta recibida de futgal',
+  ponMdl('Acta recibida de la federación',
     '<div style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:4px;">'
     +esc(p.competicion)+(p.grupo?' · Grupo '+esc(p.grupo):'')+' · Jornada '+esc(p.jornada)+' · '+esc(fechaActa(p.fecha))+'</div>'
     +'<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:19px;letter-spacing:.04em;margin-bottom:12px;">'
@@ -2853,7 +2854,7 @@ function ventanaDestinoActa(p){
 }
 function actaADatos(){
   var p = OIActa.pendiente(); OIActa.olvida();
-  if(!p){ avisa('Se ha perdido el acta; vuelve a pulsar el botón en futgal'); cierraMdl(); return; }
+  if(!p){ avisa('Se ha perdido el acta; vuelve a pulsar el botón en la web de la federación'); cierraMdl(); return; }
   actaPend = p;
   p.nuestro = ladoProbable(p);
   ventanaElige(p);
